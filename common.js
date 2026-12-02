@@ -1,7 +1,8 @@
 // 달력 창과 메모 창이 함께 쓰는 도구들
 const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+// 저장할 때마다 알려 준다 (달력 창은 이걸 보고 휴대폰과 동기화를 예약한다)
+const save = (k, v) => { localStorage.setItem(k, JSON.stringify(v)); if (window.onDataSaved) window.onDataSaved(k); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const hexRgb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
 const isLight = h => { const [r,g,b] = hexRgb(h); return (r*299 + g*587 + b*114) / 1000 > 150; };
@@ -66,10 +67,12 @@ const loadCfg = () => Object.assign({ opacity: 85, mon: false, bg: BG_COLORS[0],
 // ── 백업 ──
 // 창 안의 저장소(localStorage)를 통째로 파일 하나에. 일정·메모·뽀모도로 기록·설정·표지 사진이 모두 들어간다.
 const BACKUP_APP = 'desktop-calendar';
+// 동기화 토큰은 백업 파일에 넣지 않고, 백업을 불러와도 그대로 둔다
+const SYNC_PRIVATE = ['syncToken', 'syncGist', 'syncLast'];
 const ymdToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function backupJSON() {
   const data = {};
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); data[k] = localStorage.getItem(k); }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!SYNC_PRIVATE.includes(k)) data[k] = localStorage.getItem(k); }
   return JSON.stringify({ app: BACKUP_APP, version: 1, created: new Date().toISOString(), data });
 }
 // 백업 파일로 저장 → 저장한 경로 (취소하면 null)
@@ -102,8 +105,10 @@ async function restoreBackup() {
   });
   if (i === 2) return false;
   if (i === 0 && !(await saveBackupFile())) return false;
+  const keep = SYNC_PRIVATE.map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v != null);
   localStorage.clear();
-  for (const [k, v] of Object.entries(b.data)) if (typeof v === 'string') localStorage.setItem(k, v);
+  for (const [k, v] of Object.entries(b.data)) if (typeof v === 'string' && !SYNC_PRIVATE.includes(k)) localStorage.setItem(k, v);
+  keep.forEach(([k, v]) => localStorage.setItem(k, v));
   window.api.reloadAll();
   return true;
 }

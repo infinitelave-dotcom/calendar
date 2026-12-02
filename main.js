@@ -231,6 +231,8 @@ function makeWindow(key, file, defaults) {
     if (key === 'memo' && !quitting) { e.preventDefault(); setMemoVisible(false); }
   });
   win.webContents.on('did-finish-load', notifyRenderers);
+  // 창 안의 링크(예: GitHub 토큰 만들기)는 평소 쓰는 브라우저로 연다
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   return m;
 }
 
