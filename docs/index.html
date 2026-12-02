@@ -166,7 +166,12 @@
     </div>
     <div class="status" id="syncMsg"></div>
   </div>
-  <div class="card">
+  <div class="card" id="apkCard" hidden>
+    <h3>📲 앱 버전</h3>
+    <p id="apkVer"></p>
+    <a class="primary" id="apkGet" href="https://github.com/infinitelave-dotcom/calendar/releases/latest/download/Calendar.apk" style="display:block;text-align:center;padding:12px;border-radius:10px;text-decoration:none" hidden>새 버전 받기</a>
+  </div>
+  <div class="card" id="installCard">
     <h3>📲 홈 화면에 설치</h3>
     <p>크롬 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> (또는 <b>앱 설치</b>)를 누르면 앱처럼 쓸 수 있어요.</p>
     <button class="primary" id="installBtn" hidden style="width:100%;padding:12px">앱 설치</button>
@@ -207,6 +212,8 @@
 <script src="sync.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+const APP_VERSION = 'dev';                      // APK 로 만들 때 버전이 들어간다
+const isApp = !!window.Capacitor;              // 안드로이드 앱(APK) 안에서 열렸는지
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { localStorage.setItem(k, JSON.stringify(v)); dirty(); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -474,7 +481,22 @@ setInterval(() => { if (document.visibilityState === 'visible') doSync(true); },
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
 $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBtn').hidden = true; };
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!isApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// 앱(APK)이면: 설치 안내 대신 버전과 새 버전 알림
+if (isApp) {
+  $('installCard').hidden = true; $('apkCard').hidden = false;
+  $('apkVer').textContent = '지금 버전 ' + APP_VERSION;
+  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  fetch('https://api.github.com/repos/infinitelave-dotcom/calendar/releases/latest', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(rel => {
+    if (!rel) return;
+    const v = String(rel.tag_name || '').replace(/^v/, '');
+    if (APP_VERSION !== 'dev' && newer(v, APP_VERSION) && (rel.assets || []).some(a => a.name === 'Calendar.apk')) {
+      $('apkVer').textContent = `지금 버전 ${APP_VERSION} · 새 버전 ${v} 이 있어요`;
+      $('apkGet').hidden = false;
+      showDot('📲 새 버전이 있어요 (설정에서 받기)');
+    }
+  }).catch(() => {});
+}
 
 applyMark(); renderCal(); doSync(true);
 </script>

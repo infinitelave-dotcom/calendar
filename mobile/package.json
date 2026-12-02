@@ -1,0 +1,13 @@
+{
+  "name": "calendar-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "휴대폰 앱(APK): docs/ 의 휴대폰 화면을 안드로이드 앱으로 감싼다. GitHub Actions 에서만 빌드한다.",
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

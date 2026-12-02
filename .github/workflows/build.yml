@@ -38,3 +38,80 @@ jobs:
         with:
           name: desktop-calendar-setup
           path: dist/*.exe
+
+  # ── 휴대폰 앱(APK): docs/ 의 휴대폰 화면을 안드로이드 앱으로 만들어 같은 릴리스에 Calendar.apk 로 붙인다 ──
+  apk:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build Android APK
+        shell: bash
+        env:
+          # 저장소 비밀(Secrets)에 서명 키가 있으면 그걸 쓴다. 없으면 임시 키 (mobile/README.md 참고)
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -o pipefail
+          (
+            set -e
+            V=$(node -p "require('./package.json').version")
+            IFS=. read MA MI PA <<< "$V"; CODE=$((MA*10000 + MI*100 + PA))
+            cd mobile
+            rm -rf www && cp -r ../docs www && rm -f www/sw.js
+            sed -i "s/const APP_VERSION = 'dev';/const APP_VERSION = '$V';/" www/index.html
+            npm install --no-audit --no-fund
+            npx cap add android
+            npx cap sync android
+            cp -r res/* android/app/src/main/res/
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            sed -i "s/versionCode 1$/versionCode $CODE/; s/versionName \"1.0\"/versionName \"$V\"/" android/app/build.gradle
+            grep -n "versionCode\|versionName" android/app/build.gradle
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleRelease --no-daemon
+            if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+              echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/sign.jks"; PASS="$KS_PASS"; echo "signing with the saved key"
+            else
+              PASS=$(openssl rand -hex 16)
+              keytool -genkeypair -keystore "$RUNNER_TEMP/sign.jks" -alias calendar -keyalg RSA -keysize 2048 -validity 36500 \
+                -storepass "$PASS" -keypass "$PASS" -dname "CN=Desktop Calendar" >/dev/null 2>&1
+              echo "signing with a temporary key"
+            fi
+            export PASS   # apksigner 가 비밀번호를 환경 변수에서 읽는다 (로그에 안 남게)
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/sign.jks" --ks-pass env:PASS --key-pass env:PASS --ks-key-alias calendar --out ../../Calendar.apk aligned.apk
+            rm -f "$RUNNER_TEMP/sign.jks"
+            "$BT/apksigner" verify ../../Calendar.apk
+            ls -la ../../Calendar.apk
+          ) 2>&1 | tee apk-build.log
+      - name: Attach APK to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "v$(node -p "require('./package.json').version")" Calendar.apk --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-apk
+          path: Calendar.apk
+      # 실패하면 기록을 apk-logs 브랜치에 남긴다 (원인을 찾을 때 보려고)
+      - name: Save build log
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name github-actions; git config user.email actions@github.com
+          cp apk-build.log "$RUNNER_TEMP/apk-build.log" 2>/dev/null || echo "no log" > "$RUNNER_TEMP/apk-build.log"
+          git checkout -q --orphan apk-logs
+          git rm -rf --cached -q .
+          cp "$RUNNER_TEMP/apk-build.log" apk-build.log
+          git add -f apk-build.log
+          git commit -qm "apk build log"
+          git push -f origin apk-logs

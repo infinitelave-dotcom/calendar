@@ -66,7 +66,8 @@
 - 달력에서 **Ctrl(또는 Alt)을 누른 채 일정 띠를 끌면** 원래 일정은 두고 새 날짜에 복사
 
 ## 📱 휴대폰 앱 (PC와 같이 쓰기)
-- 휴대폰(안드로이드) 크롬에서 **https://infinitelave-dotcom.github.io/calendar/** 열기 → ⋮ → **홈 화면에 추가**
+- **APK 로 설치**: 휴대폰에서 https://github.com/infinitelave-dotcom/calendar/releases/latest/download/Calendar.apk 를 받아 열기 → "출처를 알 수 없는 앱" 허용 → 설치
+- 또는 휴대폰(안드로이드) 크롬에서 **https://infinitelave-dotcom.github.io/calendar/** 열기 → ⋮ → **홈 화면에 추가** (GitHub Pages 를 켜야 함)
 - 같이 쓰려면 PC와 휴대폰에 **같은 GitHub 토큰**(gist 권한만)을 넣기
   1. PC 달력 ⚙ 설정 → **휴대폰과 같이 쓰기** → "GitHub 토큰 만들기" → 맨 아래 **Generate token** → 나온 `ghp_…` 복사 → 붙여넣고 **연결하기**
   2. 휴대폰 앱 ⚙ 설정에 같은 토큰을 넣고 **연결하기**
