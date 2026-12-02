@@ -68,7 +68,7 @@ const loadCfg = () => Object.assign({ opacity: 85, mon: false, bg: BG_COLORS[0],
 // 창 안의 저장소(localStorage)를 통째로 파일 하나에. 일정·메모·뽀모도로 기록·설정·표지 사진이 모두 들어간다.
 const BACKUP_APP = 'desktop-calendar';
 // 동기화 토큰은 백업 파일에 넣지 않고, 백업을 불러와도 그대로 둔다
-const SYNC_PRIVATE = ['syncToken', 'syncGist', 'syncLast'];
+const SYNC_PRIVATE = ['syncUrl', 'syncPass', 'syncLast', 'syncToken', 'syncGist'];
 const ymdToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function backupJSON() {
   const data = {};
