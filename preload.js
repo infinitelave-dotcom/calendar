@@ -8,14 +8,6 @@ contextBridge.exposeInMainWorld('api', {
   setMemoVisible: (on) => ipcRenderer.send('set-memo-visible', on),
   checkUpdate: () => ipcRenderer.send('check-update'),
   reset: () => ipcRenderer.send('reset'),
-  // 바탕화면 캐릭터
-  setPet: (opts) => ipcRenderer.send('pet-set', opts),
-  pickPetImage: () => ipcRenderer.invoke('pet-pick-image'),
-  defaultPetImage: () => ipcRenderer.send('pet-default-image'),
-  petMouse: (over) => ipcRenderer.send('pet-mouse', over),
-  petDrag: (on, click) => ipcRenderer.send('pet-drag', on, click),
-  petDouble: () => ipcRenderer.send('pet-double'),
-  onPet: (ch, cb) => { if (ch === 'pet-config' || ch === 'pet-state') ipcRenderer.on(ch, (_e, d) => cb(d)); },
   // 뽀모도로 창
   setPomodoro: (on) => ipcRenderer.send('pomo-visible', on),
   pomoAction: (name) => ipcRenderer.send('pomo-action', name),

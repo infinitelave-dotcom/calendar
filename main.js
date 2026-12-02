@@ -6,7 +6,6 @@ const fs = require('fs');
 if (process.platform === 'win32') app.setAppUserModelId('com.ilsang.desktopcalendar');
 // 구글 로그인 차단을 피하려고 크롬 전용 브라우저 정보(User-Agent Client Hints)를 끈다
 app.commandLine.appendSwitch('disable-features', 'UserAgentClientHint');
-const { createPet } = require('./pet');
 const { createYouTube } = require('./youtube');
 const { createPomodoro } = require('./pomodoro');
 
@@ -198,7 +197,6 @@ function setMemoLocked(on) {
 
 function notifyRenderers() {
   const s = { mode, locked: !!state.locked, memoLocked: !!state.memoLocked, memoVisible: state.memoVisible !== false, version: app.getVersion(),
-             pet: { visible: state.petVisible !== false, size: state.petSize || 96, custom: !!(state.petImage || state.petPack) },
              ytVisible: yt.visible(), pomoVisible: pomo.visible() };
   allWindows().forEach(m => m.win.webContents.send('state', s));
   buildTrayMenu();
@@ -243,18 +241,6 @@ function setMemoVisible(on) {
   notifyRenderers();
 }
 
-// ── 바탕화면 캐릭터 ──
-const pet = createPet({
-  getState: () => state, saveState,
-  preload: path.join(__dirname, 'preload.js'),
-  onDoubleClick: () => enterEditMode(),      // 캐릭터를 더블클릭하면 달력 편집
-});
-function setPet({ visible, size }) {
-  if (visible !== undefined) state.petVisible = !!visible;
-  if (size !== undefined) state.petSize = Math.round(size);
-  saveState(); pet.apply(); notifyRenderers();
-}
-
 // ── 작은 유튜브 창 ──
 const yt = createYouTube({
   getState: () => state, saveState,
@@ -279,7 +265,6 @@ function buildTrayMenu() {
     { label: '메모 창 보이기', type: 'checkbox', checked: state.memoVisible !== false, click: (i) => setMemoVisible(i.checked) },
     { label: '뽀모도로 타이머', type: 'checkbox', checked: pomo.visible(), click: (i) => setPomodoro(i.checked) },
     { label: '유튜브 창', type: 'checkbox', checked: yt.visible(), click: (i) => setYoutube(i.checked) },
-    { label: '캐릭터 보이기', type: 'checkbox', checked: state.petVisible !== false, click: (i) => setPet({ visible: i.checked }) },
     { label: '달력 위치·크기 잠금', type: 'checkbox', checked: !!state.locked, click: (i) => setLocked(i.checked) },
     { label: '메모 위치·크기 잠금', type: 'checkbox', checked: !!state.memoLocked, click: (i) => setMemoLocked(i.checked) },
     { label: '컴퓨터 켤 때 자동 실행', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
@@ -396,7 +381,6 @@ function createWindows() {
 
   globalShortcut.register('Control+Alt+C', toggleMode);
   setupUpdater();
-  pet.apply();
   yt.restoreIfWasOpen();   // 지난번에 유튜브 창을 열어 둔 채 껐으면 다시 연다
 }
 
@@ -411,9 +395,7 @@ ipcMain.on('check-update', () => checkForUpdates(true));
 ipcMain.on('reset', () => {
   if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = null; }
   allWindows().forEach(unembed);
-  pet.defaultImage();
   state = { seenHint: true, mode: 'edit' }; saveState();
-  pet.apply();
   mode = 'edit';
   const wa = screen.getPrimaryDisplay().workArea;
   const main = mainWin(), memo = memoWin();
@@ -479,19 +461,12 @@ ipcMain.handle('pomo-pick-video', async () => {
 });
 ipcMain.on('yt-visible', (_e, on) => setYoutube(on));
 ipcMain.on('yt-action', (_e, name, arg) => yt.action(name, arg));
-ipcMain.on('pet-set', (_e, o) => setPet(o || {}));
-ipcMain.handle('pet-pick-image', async () => { const ok = await pet.pickImage(mainWin()); notifyRenderers(); return ok; });
-ipcMain.on('pet-default-image', () => { pet.defaultImage(); notifyRenderers(); });
-ipcMain.on('pet-mouse', (_e, over) => pet.onMouse(over));
-ipcMain.on('pet-drag', (_e, on, click) => pet.onDrag(on, click));
-ipcMain.on('pet-double', () => pet.onDoubleClick());
 ipcMain.on('notify', (_e, title, body) => new Notification({ title, body }).show());
 ipcMain.on('quit', () => app.quit());
 
 app.whenReady().then(createWindows);
 app.on('before-quit', () => {
   quitting = true;
-  pet.hide();
   // 종료 전에 바탕화면에서 떼어내야 창이 깔끔하게 닫힌다
   allWindows().forEach(unembed);
 });
