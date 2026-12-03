@@ -178,7 +178,10 @@
   .ckopt input { width:17px; height:17px; margin:0; accent-color:var(--accent); border-radius:5px; }
   .dedit .ckrow { font-size:12px; gap:6px; cursor:pointer; }
   .dedit .ckrow input { flex:none; width:15px; height:15px; margin:0; }
-  .dedit .ckrow input[type=datetime-local] { flex:1; width:auto; height:auto; }
+  .dedit .ckrow input[type=date], .dedit .ckrow input[type=time] { flex:1 1 100px; width:auto; height:auto; min-width:96px; }
+  .dedit .ckrow { flex-wrap:wrap; }
+  .dedit .ckrow .lb { width:100%; color:var(--muted); }
+  .chip .dn { font-size:11px; font-weight:700; opacity:.85; text-decoration:none; display:inline-block; margin-right:2px; }
   .ev button { padding:2px 8px; font-size:13px; }
   input.edit { width:100%; background:var(--soft); color:var(--fg); border:1px solid var(--accent); border-radius:6px; padding:3px 6px; font-size:15px; font-family:inherit; }
   .empty { color:var(--muted); font-size:14px; }
@@ -491,10 +494,12 @@ function render() {
       if (ev.check) {
         c.classList.toggle('done', !!ev.done);
         // 체크 상자는 이름이 보이는 칸에만 (누르면 완료/취소)
-        if (label) { const b = document.createElement('span'); b.className = 'ck' + (ev.done ? ' on' : ''); b.title = ev.done ? '완료 취소' : '완료로 표시'; c.prepend(b); }
+        if (label) { const b = document.createElement('span'); b.className = 'ck' + (ev.done ? ' on' : ''); b.title = ev.done ? '완료 취소' : '완료로 표시'; c.prepend(b); c._ck = b; }
         c.style.setProperty('--chipbg', ev.color);
+        // 달력 띠에도 완료 시간 (짧게)
+        if (label && ev.done && ev.doneAt) { const dn = document.createElement('span'); dn.className = 'dn'; dn.textContent = fmtDone(ev.doneAt).split(' ')[1] + ' '; c._ck ? c._ck.after(dn) : c.prepend(dn); }
       }
-      c.title = ev.text + '\n끌어서 다른 날짜로 옮기기 · Ctrl 누른 채 끌면 복사 · 양 끝을 끌어서 기간 바꾸기 · 더블클릭해서 이름 수정'; c.dataset.id = ev.id;
+      c.title = ev.text + (ev.check && ev.done && ev.doneAt ? `  (✔ ${fmtDone(ev.doneAt)} 완료)` : '') + '\n끌어서 다른 날짜로 옮기기 · Ctrl 누른 채 끌면 복사 · 양 끝을 끌어서 기간 바꾸기 · 더블클릭해서 이름 수정'; c.dataset.id = ev.id;
       // 시작 날/끝 날 칸에는 끌어서 날짜를 바꾸는 손잡이
       if (k === ev.start) { const h = document.createElement('span'); h.className = 'h hs'; h.dataset.edge = 'start'; c.append(h); }
       if (k === ev.end) { const h = document.createElement('span'); h.className = 'h he'; h.dataset.edge = 'end'; c.append(h); }
@@ -594,7 +599,7 @@ function renderSide() {
     const info = document.createElement('div'); info.className = 'info';
     // 날짜 줄은 항상 보여 주고, 더블클릭하면 날짜·시간을 고칠 수 있다
     const meta = [ev.start !== ev.end ? `${fmt(ev.start)} ~ ${fmt(ev.end)}` : fmt(ev.start), ev.time,
-                  ev.check && ev.done && ev.doneAt ? `✔ ${fmtDone(ev.doneAt)} 완료` : ''].filter(Boolean).join(' · ');
+                  ev.check && ev.done ? (ev.doneAt ? `✔ ${fmtDone(ev.doneAt)} 완료` : '✔ 완료') : ''].filter(Boolean).join(' · ');
     const m = document.createElement('div'); m.className = 'meta'; m.textContent = '📅 ' + meta; m.title = '더블클릭해서 날짜·시간 수정';
     info.append(m);
     const t = document.createElement('div'); t.className = 'txt'; highlight(t, ev.text);
@@ -770,8 +775,11 @@ function editDates(ev, el) {
   r3.append(uc, '완료 체크 쓰기');
   // 완료 시각: 체크하면 자동으로 들어가고, 여기서 직접 넣거나 고칠 수 있다 (비우면 완료 취소)
   const r4 = document.createElement('div'); r4.className = 'ckrow';
-  const dt = mk('datetime-local', ev.done && ev.doneAt ? toLocalInput(ev.doneAt) : '', '완료 시각 (비우면 완료 안 됨)');
-  r4.append('완료 시각', dt);
+  // 완료 날짜와 시간을 따로 (시간을 비우면 완료 취소). 날짜는 미리 채워 둔다
+  const d0 = ev.doneAt ? toLocalInput(ev.doneAt).slice(0, 10) : key(new Date()), t0 = ev.done && ev.doneAt ? toLocalInput(ev.doneAt).slice(11, 16) : '';
+  const dd = mk('date', d0, '완료 날짜'), dtm = mk('time', t0, '완료 시간 (비우면 완료 취소)');
+  const r4l = document.createElement('span'); r4l.className = 'lb'; r4l.textContent = '완료한 날짜·시간 (시간을 비우면 완료 취소)';
+  r4.append(r4l, dd, dtm);
   const showR4 = () => { r4.style.display = uc.checked ? '' : 'none'; };
   uc.onchange = showR4; showR4();
   r1.append(s, '~', e); r2.append(t, ok, no); box.append(r1, r3, r4, r2);
@@ -787,9 +795,9 @@ function editDates(ev, el) {
       }
       if (uc.checked !== !!ev.check) { ev.check = uc.checked; if (!ev.check) setDone(ev, false); touch(ev); saveEvents(); }
       if (ev.check) {
-        const was = ev.done ? toLocalInput(ev.doneAt || '') : '';
-        if (dt.value !== was) {
-          if (dt.value) { ev.done = true; ev.doneAt = new Date(dt.value).toISOString(); } else setDone(ev, false);
+        // 완료 칸을 건드렸을 때만 바꾼다 (예전에 시각 없이 완료한 일정은 그대로 둔다)
+        if (dd.value !== d0 || dtm.value !== t0) {
+          if (dtm.value) { ev.done = true; ev.doneAt = new Date(`${dd.value || key(new Date())}T${dtm.value}`).toISOString(); } else setDone(ev, false);
           touch(ev); saveEvents();
         }
       }
