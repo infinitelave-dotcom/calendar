@@ -78,6 +78,14 @@
   nav button.on { color:var(--fg); font-weight:700; }
 
   /* 입력 창 (아래에서 올라오는) */
+  /* 새 버전 알림 창 */
+  .upd-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:20; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .upd-bg[hidden] { display:none; }
+  .upd { background:var(--card); border-radius:18px; padding:22px 20px 16px; width:100%; max-width:340px; box-shadow:0 12px 40px rgba(0,0,0,.35); text-align:center; }
+  .upd .ic { font-size:40px; }
+  .upd h3 { margin:6px 0 6px; font-size:18px; }
+  .upd p { margin:0 0 6px; font-size:14px; color:var(--muted); line-height:1.5; }
+  .upd .btns { margin-top:14px; }
   .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; z-index:10; }
   .sheet-bg.on { display:block; }
   .sheet { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom));
@@ -184,6 +192,17 @@
   <button data-pg="pgMemo"><b>📝</b>메모</button>
   <button data-pg="pgSet"><b>⚙</b>설정</button>
 </nav>
+
+<!-- 새 버전 알림 -->
+<div class="upd-bg" id="updBg" hidden>
+  <div class="upd" role="dialog" aria-modal="true">
+    <div class="ic">📲</div>
+    <h3>새로운 버전이 있어요</h3>
+    <p id="updText"></p>
+    <p style="font-size:12px">받은 파일을 눌러 설치해 주세요. 설치가 안 되면 지금 앱을 지우고 설치하면 돼요 (일정은 동기화로 다시 돌아와요).</p>
+    <div class="btns"><button id="updLater">나중에</button><button class="primary" id="updGet">받기</button></div>
+  </div>
+</div>
 
 <!-- 일정 넣기/고치기 -->
 <div class="sheet-bg" id="sheetBg"></div>
@@ -502,6 +521,9 @@ setInterval(() => { if (document.visibilityState === 'visible') doSync(true); },
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
 $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBtn').hidden = true; };
+// 새 버전 알림 창: 받기 = 새 APK 내려받기, 나중에 = 닫기 (다음에 앱을 열 때 다시 물어봄)
+$('updLater').onclick = () => { $('updBg').hidden = true; };
+$('updGet').onclick = () => { $('updBg').hidden = true; $('apkGet').click(); };
 if (!isApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // 앱(APK)이면: 설치 안내 대신 버전과 새 버전 알림
 if (isApp) {
@@ -515,6 +537,10 @@ if (isApp) {
       $('apkVer').textContent = `지금 버전 ${APP_VERSION} · 새 버전 ${v} 이 있어요`;
       $('apkGet').hidden = false;
       showDot('📲 새 버전이 있어요 (설정에서 받기)');
+      // PC 처럼 바로 물어본다. '나중에'를 누르면 다음에 앱을 열 때 다시 물어본다
+      $('updText').textContent = `지금 버전 ${APP_VERSION} → 새 버전 ${v}\n받으시겠어요?`;
+      $('updText').style.whiteSpace = 'pre-line';
+      $('updBg').hidden = false;
     }
   }).catch(() => {});
 }
