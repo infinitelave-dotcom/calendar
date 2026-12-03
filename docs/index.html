@@ -199,6 +199,10 @@
   <div class="lbl">색상</div>
   <div class="sws" id="fColors"></div>
   <label class="opt"><input type="checkbox" class="cbox" id="fCheck"> 완료 체크 쓰기</label>
+  <div id="fDoneBox">
+    <div class="lbl">완료 시각 (체크하면 자동으로 들어가요 · 비우면 완료 안 됨)</div>
+    <input class="fld" type="datetime-local" id="fDoneAt">
+  </div>
   <div class="btns">
     <button class="danger" id="fDel" hidden>삭제</button>
     <button id="fCancel">취소</button>
@@ -310,12 +314,12 @@ function renderDay(evs, pomo, pomoMode) {
     if (e.check) {
       const ck = document.createElement('input'); ck.type = 'checkbox'; ck.className = 'cbox' + (justChecked === e.id && e.done ? ' pop' : ''); ck.checked = !!e.done;
       ck.onclick = ev => ev.stopPropagation();
-      ck.onchange = () => { e.done = ck.checked; justChecked = e.id; touch(e); save('events2', events); renderCal(); };
+      ck.onchange = () => { setDone(e, ck.checked); justChecked = e.id; touch(e); save('events2', events); renderCal(); };
       row.append(ck);
     }
     const info = document.createElement('div'); info.className = 'info';
     const t = document.createElement('div'); t.className = 't'; t.textContent = e.text;
-    const m = document.createElement('div'); m.className = 'm'; m.textContent = [e.start !== e.end ? `${fmt(e.start)} ~ ${fmt(e.end)}` : '', e.time].filter(Boolean).join(' · ') || '하루 종일';
+    const m = document.createElement('div'); m.className = 'm'; m.textContent = [e.start !== e.end ? `${fmt(e.start)} ~ ${fmt(e.end)}` : '', e.time, e.check && e.done && e.doneAt ? `✔ ${fmtDone(e.doneAt)} 완료` : ''].filter(Boolean).join(' · ') || '하루 종일';
     info.append(t, m); row.append(info);
     row.onclick = () => openSheet(e);
     box.append(row);
@@ -340,6 +344,8 @@ function openSheet(ev) {
   $('fText').value = ev ? ev.text : '';
   $('fStart').value = ev ? ev.start : sel; $('fEnd').value = ev ? ev.end : sel; $('fTime').value = ev ? (ev.time || '') : '';
   $('fCheck').checked = ev ? !!ev.check : !!prefs.useCheck;
+  $('fDoneAt').value = ev && ev.done && ev.doneAt ? toLocalInput(ev.doneAt) : '';
+  $('fDoneBox').hidden = !$('fCheck').checked;
   $('fCal').innerHTML = '';
   live(calendars).filter(c => c.id !== 'pomo').forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name || '이름 없음'; $('fCal').append(o); });
   $('fCal').value = ev ? calOf(ev) : (prefs.activeCal === 'pomo' ? 'main' : prefs.activeCal);
@@ -353,6 +359,11 @@ function drawColors() {
   $('fColors').innerHTML = '';
   COLORS.forEach(c => { const d = document.createElement('div'); d.className = 'sw' + (c.toLowerCase() === String(pickColor).toLowerCase() ? ' on' : ''); d.style.background = c; d.onclick = () => { pickColor = c; drawColors(); }; $('fColors').append(d); });
 }
+$('fCheck').onchange = () => { $('fDoneBox').hidden = !$('fCheck').checked; };
+// 완료 표시: 체크하는 순간의 시각을 함께 남긴다
+function setDone(e, on) { e.done = !!on; e.doneAt = on ? new Date().toISOString() : null; }
+const toLocalInput = iso => { if (!iso) return ''; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const fmtDone = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 $('fStart').onchange = () => { if ($('fEnd').value < $('fStart').value) $('fEnd').value = $('fStart').value; };
 $('add').onclick = () => openSheet(null);
 $('sheetBg').onclick = closeSheet; $('fCancel').onclick = closeSheet;
@@ -361,10 +372,14 @@ $('fSave').onclick = () => {
   let a = $('fStart').value || sel, b = $('fEnd').value || a; if (b < a) [a, b] = [b, a];
   const check = $('fCheck').checked;
   if (editing) {
-    Object.assign(editing, { text, start: a, end: b, time: $('fTime').value, color: pickColor, cal: $('fCal').value, check, done: check ? !!editing.done : false });
+    const dv = $('fDoneAt').value;
+    Object.assign(editing, { text, start: a, end: b, time: $('fTime').value, color: pickColor, cal: $('fCal').value, check,
+                             done: check && !!dv, doneAt: check && dv ? new Date(dv).toISOString() : null });
     touch(editing);
   } else {
-    events.push(touch({ id: uid(), cal: $('fCal').value, text, start: a, end: b, time: $('fTime').value, color: pickColor, check, done: false }));
+    const dv = $('fDoneAt').value;
+    events.push(touch({ id: uid(), cal: $('fCal').value, text, start: a, end: b, time: $('fTime').value, color: pickColor, check,
+                        done: check && !!dv, doneAt: check && dv ? new Date(dv).toISOString() : null }));
     prefs.color = pickColor; prefs.useCheck = check; savePrefs();
   }
   save('events2', events); sel = a; closeSheet(); renderCal();

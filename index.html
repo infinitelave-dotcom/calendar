@@ -178,6 +178,7 @@
   .ckopt input { width:17px; height:17px; margin:0; accent-color:var(--accent); border-radius:5px; }
   .dedit .ckrow { font-size:12px; gap:6px; cursor:pointer; }
   .dedit .ckrow input { flex:none; width:15px; height:15px; margin:0; }
+  .dedit .ckrow input[type=datetime-local] { flex:1; width:auto; height:auto; }
   .ev button { padding:2px 8px; font-size:13px; }
   input.edit { width:100%; background:var(--soft); color:var(--fg); border:1px solid var(--accent); border-radius:6px; padding:3px 6px; font-size:15px; font-family:inherit; }
   .empty { color:var(--muted); font-size:14px; }
@@ -587,12 +588,13 @@ function renderSide() {
     const row = document.createElement('div'); row.className = 'ev' + (searching ? ' result' : '') + (ev.check && ev.done ? ' done' : ''); row.style.borderLeftColor = ev.color;
     if (ev.check) {
       const ck = document.createElement('input'); ck.type = 'checkbox'; ck.className = 'cbox evck' + (justChecked === ev.id && ev.done ? ' pop' : ''); ck.checked = !!ev.done; ck.title = '완료';
-      ck.onchange = () => { ev.done = ck.checked; justChecked = ev.id; touch(ev); saveEvents(); render(); };
+      ck.onchange = () => { setDone(ev, ck.checked); justChecked = ev.id; touch(ev); saveEvents(); render(); };
       row.append(ck);
     }
     const info = document.createElement('div'); info.className = 'info';
     // 날짜 줄은 항상 보여 주고, 더블클릭하면 날짜·시간을 고칠 수 있다
-    const meta = [ev.start !== ev.end ? `${fmt(ev.start)} ~ ${fmt(ev.end)}` : fmt(ev.start), ev.time].filter(Boolean).join(' · ');
+    const meta = [ev.start !== ev.end ? `${fmt(ev.start)} ~ ${fmt(ev.end)}` : fmt(ev.start), ev.time,
+                  ev.check && ev.done && ev.doneAt ? `✔ ${fmtDone(ev.doneAt)} 완료` : ''].filter(Boolean).join(' · ');
     const m = document.createElement('div'); m.className = 'meta'; m.textContent = '📅 ' + meta; m.title = '더블클릭해서 날짜·시간 수정';
     info.append(m);
     const t = document.createElement('div'); t.className = 'txt'; highlight(t, ev.text);
@@ -766,7 +768,13 @@ function editDates(ev, el) {
   const r3 = document.createElement('label'); r3.className = 'ckrow';
   const uc = document.createElement('input'); uc.type = 'checkbox'; uc.checked = !!ev.check;
   r3.append(uc, '완료 체크 쓰기');
-  r1.append(s, '~', e); r2.append(t, ok, no); box.append(r1, r3, r2);
+  // 완료 시각: 체크하면 자동으로 들어가고, 여기서 직접 넣거나 고칠 수 있다 (비우면 완료 취소)
+  const r4 = document.createElement('div'); r4.className = 'ckrow';
+  const dt = mk('datetime-local', ev.done && ev.doneAt ? toLocalInput(ev.doneAt) : '', '완료 시각 (비우면 완료 안 됨)');
+  r4.append('완료 시각', dt);
+  const showR4 = () => { r4.style.display = uc.checked ? '' : 'none'; };
+  uc.onchange = showR4; showR4();
+  r1.append(s, '~', e); r2.append(t, ok, no); box.append(r1, r3, r4, r2);
   el.replaceWith(box); s.focus();
   // 시작일을 종료일 뒤로 바꾸면 종료일도 따라간다
   s.onchange = () => { if (s.value && e.value && e.value < s.value) e.value = s.value; };
@@ -777,13 +785,25 @@ function editDates(ev, el) {
         ev.start = a; ev.end = b; ev.time = t.value; touch(ev); saveEvents();
         localStorage.removeItem('notified:' + ev.id);
       }
-      if (uc.checked !== !!ev.check) { ev.check = uc.checked; if (!ev.check) ev.done = false; touch(ev); saveEvents(); }
+      if (uc.checked !== !!ev.check) { ev.check = uc.checked; if (!ev.check) setDone(ev, false); touch(ev); saveEvents(); }
+      if (ev.check) {
+        const was = ev.done ? toLocalInput(ev.doneAt || '') : '';
+        if (dt.value !== was) {
+          if (dt.value) { ev.done = true; ev.doneAt = new Date(dt.value).toISOString(); } else setDone(ev, false);
+          touch(ev); saveEvents();
+        }
+      }
     }
     render();
   };
   ok.onclick = () => finish(true); no.onclick = () => finish(false);
   box.onkeydown = k => { if (k.key === 'Enter') finish(true); if (k.key === 'Escape') finish(false); };
 }
+
+// 완료 표시: 체크하는 순간의 시각을 함께 남긴다
+function setDone(ev, on) { ev.done = !!on; ev.doneAt = on ? new Date().toISOString() : null; }
+const toLocalInput = iso => { if (!iso) return ''; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const fmtDone = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 // 날짜 더하기 (YYYY-MM-DD)
 const addDays = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return key(d); };
@@ -856,7 +876,7 @@ $('days').addEventListener('mousedown', e => {
   if (chip && e.target.closest('.ck')) {   // 띠의 체크 상자 → 완료/취소
     e.preventDefault(); lastChip.id = null;
     const ev = events.find(x => x.id === chip.dataset.id);
-    if (ev) { ev.done = !ev.done; justChecked = ev.id; touch(ev); saveEvents(); render(); }
+    if (ev) { setDone(ev, !ev.done); justChecked = ev.id; touch(ev); saveEvents(); render(); }
     return;
   }
   if (chip) {   // 일정 띠를 잡으면: 끌면 옮기기, 그냥 놓으면 그 날짜 고르기
