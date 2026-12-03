@@ -190,9 +190,9 @@
 <div class="sheet" id="sheet">
   <h3 id="sheetTitle">새 일정</h3>
   <input class="fld" id="fText" placeholder="일정 이름 (예: 연차)" maxlength="100">
-  <div class="lbl">날짜</div>
+  <div class="lbl">일정 날짜</div>
   <div class="row"><input class="fld" type="date" id="fStart"><span>~</span><input class="fld" type="date" id="fEnd"></div>
-  <div class="lbl">시간 (선택)</div>
+  <div class="lbl">일정 시간 (선택)</div>
   <input class="fld" type="time" id="fTime">
   <div class="lbl">캘린더</div>
   <select class="fld" id="fCal"></select>
@@ -200,8 +200,11 @@
   <div class="sws" id="fColors"></div>
   <label class="opt"><input type="checkbox" class="cbox" id="fCheck"> 완료 체크 쓰기</label>
   <div id="fDoneBox">
-    <div class="lbl">완료 날짜·시간 (체크하면 자동으로 들어가요 · 시간을 비우면 완료 안 됨)</div>
-    <div class="row"><input class="fld" type="date" id="fDoneDate"><input class="fld" type="time" id="fDoneTime"></div>
+    <div class="row" style="gap:8px">
+      <div style="flex:1;min-width:0"><div class="lbl">완료 날짜</div><input class="fld" type="date" id="fDoneDate"></div>
+      <div style="flex:1;min-width:0"><div class="lbl">완료 시간</div><input class="fld" type="time" id="fDoneTime"></div>
+    </div>
+    <div class="lbl" style="margin-top:-4px">체크하면 자동으로 들어가요 · 완료 시간을 비우면 완료가 취소돼요</div>
   </div>
   <div class="btns">
     <button class="danger" id="fDel" hidden>삭제</button>
