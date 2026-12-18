@@ -27,12 +27,15 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
   }
 
   // 유튜브 페이지 안의 동영상 조작 (페이지에 있는 버튼을 눌러 주는 방식)
-  const run = js => view && !view.webContents.isDestroyed() ? view.webContents.executeJavaScript(js, true).catch(() => null) : Promise.resolve(null);
+  // gesture = "사용자가 누른 것처럼" 실행할지. 재생·멈춤처럼 누를 때만 켠다.
+  // (1초마다 상태를 볼 때까지 켜 두면, 윈도우에서 유튜브 창이 계속 입력 포커스를 가져가 메모에 글자가 안 써졌다)
+  const run = (js, gesture = false) => view && !view.webContents.isDestroyed() ? view.webContents.executeJavaScript(js, gesture).catch(() => null) : Promise.resolve(null);
+  const press = js => run(js, true);
   const control = {
-    toggle: () => run(`(() => { const v = document.querySelector('video'); if (!v) return; v.paused ? v.play() : v.pause(); })()`),
-    next: () => run(`(() => { const b = document.querySelector('.ytp-next-button'); if (b && b.offsetParent !== null) { b.click(); return; }
+    toggle: () => press(`(() => { const v = document.querySelector('video'); if (!v) return; v.paused ? v.play() : v.pause(); })()`),
+    next: () => press(`(() => { const b = document.querySelector('.ytp-next-button'); if (b && b.offsetParent !== null) { b.click(); return; }
                           const v = document.querySelector('video'); if (v) v.currentTime = v.duration; })()`),
-    prev: () => run(`(() => { const v = document.querySelector('video');
+    prev: () => press(`(() => { const v = document.querySelector('video');
                           if (v && v.currentTime > 3) { v.currentTime = 0; return; }   // 3초 넘게 들었으면 처음으로
                           const b = document.querySelector('.ytp-prev-button'); if (b && b.offsetParent !== null) b.click(); else history.back(); })()`),
   };
@@ -155,7 +158,7 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
       mini = new BrowserWindow({
         width: W, height: H,
         x: m ? m.x : wa.x + wa.width - W - 16, y: m ? m.y : wa.y + wa.height - H - 12,
-        frame: false, transparent: true, resizable: false, skipTaskbar: true, alwaysOnTop: true,
+        frame: false, transparent: true, resizable: false, skipTaskbar: true, alwaysOnTop: true, show: false,   // 뜰 때 입력 포커스를 가져가지 않게
         minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, focusable: true,
         webPreferences: { preload },
       });
@@ -163,6 +166,7 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
       mini.setMenu(null);
       mini.loadFile(path.join(__dirname, 'ytmini.html'));
       mini.webContents.on('did-finish-load', sendMini);
+      mini.once('ready-to-show', () => { if (mini && !mini.isDestroyed()) mini.showInactive(); });
       mini.on('moved', () => { const [x, y] = mini.getPosition(); remember({ mini: { x, y } }); });
       mini.on('closed', () => { mini = null; });
     } else {
