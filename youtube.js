@@ -29,7 +29,9 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
   // 유튜브 페이지 안의 동영상 조작 (페이지에 있는 버튼을 눌러 주는 방식)
   // gesture = "사용자가 누른 것처럼" 실행할지. 재생·멈춤처럼 누를 때만 켠다.
   // (1초마다 상태를 볼 때까지 켜 두면, 윈도우에서 유튜브 창이 계속 입력 포커스를 가져가 메모에 글자가 안 써졌다)
-  const run = (js, gesture = false) => view && !view.webContents.isDestroyed() ? view.webContents.executeJavaScript(js, gesture).catch(() => null) : Promise.resolve(null);
+  // 유튜브 화면이 살아 있을 때만 (컴퓨터를 끌 때처럼 윈도우가 창을 한꺼번에 닫으면 화면이 먼저 사라질 수 있다)
+  const vwc = () => view && view.webContents && !view.webContents.isDestroyed() ? view.webContents : null;
+  const run = (js, gesture = false) => vwc() ? vwc().executeJavaScript(js, gesture).catch(() => null) : Promise.resolve(null);
   const press = js => run(js, true);
   const control = {
     toggle: () => press(`(() => { const v = document.querySelector('video'); if (!v) return; v.paused ? v.play() : v.pause(); })()`),
@@ -75,7 +77,8 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
       updateTray();
       const t = (media.playing ? '▶ ' : '') + (media.title || '유튜브');
       win.setTitle(t);
-      win.webContents.send('yt-state', { title: media.title, playing: media.playing, canBack: view.webContents.navigationHistory.canGoBack() });
+      if (!win || win.isDestroyed() || !vwc()) return;
+      win.webContents.send('yt-state', { title: media.title, playing: media.playing, canBack: vwc().navigationHistory.canGoBack() });
       sendMini();
     }
   }
@@ -114,19 +117,19 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
     }
     // 유튜브 밖의 링크는 평소 쓰는 브라우저로 연다
     view.webContents.setWindowOpenHandler(({ url }) => {
-      if (isYouTube(url)) view.webContents.loadURL(url); else if (/^https?:/.test(url)) shell.openExternal(url);
+      if (isYouTube(url)) { if (vwc()) vwc().loadURL(url); } else if (/^https?:/.test(url)) shell.openExternal(url);
       return { action: 'deny' };
     });
     view.webContents.on('will-navigate', (e, url) => { if (!isYouTube(url) && !url.startsWith('file:') && !url.startsWith('data:')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
     const navigated = (_e, url) => {
       remember({ url });
-      if (win && !win.isDestroyed()) win.webContents.send('yt-state', { canBack: view.webContents.navigationHistory.canGoBack() });
+      if (win && !win.isDestroyed() && vwc()) win.webContents.send('yt-state', { canBack: vwc().navigationHistory.canGoBack() });
     };
     view.webContents.on('did-navigate-in-page', navigated);
     view.webContents.on('did-navigate', navigated);
     // 동영상 전체 화면 버튼 → 창 전체 화면
-    view.webContents.on('enter-html-full-screen', () => { win.setFullScreen(true); });
-    view.webContents.on('leave-html-full-screen', () => { win.setFullScreen(false); });
+    view.webContents.on('enter-html-full-screen', () => { if (win && !win.isDestroyed()) win.setFullScreen(true); });
+    view.webContents.on('leave-html-full-screen', () => { if (win && !win.isDestroyed()) win.setFullScreen(false); });
     view.webContents.loadURL(s.url && isYouTube(s.url) ? s.url : HOME);
 
     layout();
@@ -143,7 +146,7 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
     win.on('restore', () => { hideMini(); updateTray(); });
     win.on('minimize', () => { showMini(); updateTray(); });
     win.on('close', () => { teardown(); remember({ visible: false, url: null }); onVisibilityChange && onVisibilityChange(); });
-    win.on('closed', () => { teardown(); win = null; });
+    win.on('closed', () => { try { teardown(); } catch {} win = null; });
     win.webContents.on('did-finish-load', () => { win.webContents.send('yt-state', { title: media.title, playing: media.playing, onTop: !!s.onTop }); updateTray(); });
     poll = setInterval(check, 1000);
   }
@@ -188,7 +191,8 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
   function teardown() {
     clearInterval(poll); poll = null;
     clearInterval(dragTimer); dragTimer = null;
-    if (view && !view.webContents.isDestroyed()) { try { view.webContents.setAudioMuted(true); view.webContents.close(); } catch {} }
+    const wc = vwc();
+    if (wc) { try { wc.setAudioMuted(true); wc.close(); } catch {} }
     view = null;
     destroyMini(); destroyTray();
     media = { playing: false, title: '', has: false };
@@ -214,8 +218,9 @@ function createYouTube({ getState, saveState, preload, onVisibilityChange }) {
 
   // 위쪽 띠의 버튼들
   function action(name, arg) {
-    if (!win) return;
-    const wc = view.webContents;
+    if (!win || win.isDestroyed()) return;
+    const wc = vwc();
+    if (!wc && ['home', 'back', 'search'].includes(name)) return;
     switch (name) {
       case 'min': win.hide(); showMini(); break;
       case 'restore': restore(); break;
