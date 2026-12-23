@@ -280,7 +280,7 @@
 
       <hr>
       <div class="row" id="versionRow"></div>
-      <button id="updateBtn" type="button">업데이트 확인</button>
+      <div class="btns"><button id="updateBtn" type="button">업데이트 확인</button><button id="logBtn" type="button" title="오류가 났을 때 남긴 기록을 열어요">오류 기록 보기</button></div>
       <hr>
       <label>📱 휴대폰과 같이 쓰기</label>
       <div id="syncOnBox" hidden>
@@ -973,6 +973,7 @@ $('quit').onclick = () => window.api.quit();
 window.api.getAutostart().then(v => $('auto').checked = v);
 $('auto').onchange = e => window.api.setAutostart(e.target.checked);
 $('updateBtn').onclick = () => window.api.checkUpdate();
+$('logBtn').onclick = () => window.api.openLog();
 
 
 // ── 초기화 ──

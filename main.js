@@ -10,6 +10,36 @@ const { createYouTube } = require('./youtube');
 const { createPomodoro } = require('./pomodoro');
 
 const stateFile = path.join(app.getPath('userData'), 'window-v2.json');
+
+// ── 오류 기록 ──────────────────────────────────────────────
+// 오류가 나면 사용자 폴더의 logs/error.log 에 시각과 함께 남긴다 (트레이 메뉴 "오류 기록 보기"로 열 수 있음).
+// 화면이 잠깐 떴다 사라지는 오류도 나중에 무엇이었는지 알 수 있게.
+const logFile = path.join(app.getPath('userData'), 'logs', 'error.log');
+function logLine(where, what) {
+  try {
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    try { if (fs.statSync(logFile).size > 300 * 1024) { const t = fs.readFileSync(logFile, 'utf8'); fs.writeFileSync(logFile, t.slice(-150 * 1024)); } } catch {}
+    const msg = what && what.stack ? what.stack : String(what);
+    fs.appendFileSync(logFile, `[${new Date().toLocaleString('ko-KR')}] (${app.getVersion()}) ${where}: ${msg}\n`);
+  } catch {}
+}
+// 앱 쪽 오류는 그냥 사라지는 창 대신, 닫을 때까지 남는 안내 창으로 보여 주고 기록한다
+let errorShown = false;
+function onMainError(err) {
+  logLine('main', err);
+  if (errorShown || !app.isReady()) return;
+  errorShown = true;
+  dialog.showMessageBox({ type: 'error', title: '바탕화면 캘린더', message: '오류가 났어요. 내용을 기록해 두었어요.',
+    detail: String(err && err.message || err).slice(0, 400) + '\n\n트레이(시계 옆) 달력 아이콘 → "오류 기록 보기"로 다시 볼 수 있어요.',
+    buttons: ['확인', '오류 기록 보기'], noLink: true })
+    .then(r => { errorShown = false; if (r.response === 1) openLog(); }).catch(() => { errorShown = false; });
+}
+process.on('uncaughtException', onMainError);
+process.on('unhandledRejection', onMainError);
+function openLog() {
+  try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); if (!fs.existsSync(logFile)) fs.writeFileSync(logFile, '아직 기록된 오류가 없어요.\n'); } catch {}
+  shell.openPath(logFile);
+}
 function loadState() {
   try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; }
 }
@@ -231,6 +261,10 @@ function makeWindow(key, file, defaults) {
     if (key === 'memo' && !quitting) { e.preventDefault(); setMemoVisible(false); }
   });
   win.webContents.on('did-finish-load', notifyRenderers);
+  // 화면 안에서 난 오류도 기록 (글자 크기 등 가벼운 경고는 빼고 '오류'만)
+  win.webContents.on('console-message', (_e, level, message, line, source) => { if (level >= 3) logLine(key + ' 화면', `${message} (${String(source || '').split('/').pop()}:${line})`); });
+  win.webContents.on('render-process-gone', (_e, d) => logLine(key + ' 화면', '화면이 멈춤/종료: ' + d.reason));
+  win.webContents.on('preload-error', (_e, p, err) => logLine(key + ' preload', err));
   // 창 안의 링크(예: GitHub 토큰 만들기)는 평소 쓰는 브라우저로 연다
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   return m;
@@ -272,6 +306,7 @@ function buildTrayMenu() {
     { label: '컴퓨터 켤 때 자동 실행', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
     { type: 'separator' },
+    { label: '오류 기록 보기', click: openLog },
     { label: '바탕화면 새로 그리기 (검은 자국 지우기)', click: () => { repaintWallpaper(); if (mode === 'desktop') setTimeout(enterDesktopMode, 400); } },
     { label: `업데이트 확인 (현재 ${app.getVersion()})`, click: () => checkForUpdates(true) },
     { label: '종료', click: () => app.quit() },
@@ -308,7 +343,7 @@ function setupUpdater() {
     quitting = true; allWindows().forEach(unembed);   // 바탕화면에서 먼저 떼어내고 설치 (붙은 채 닫히면 자국이 남을 수 있음)
     autoUpdater.quitAndInstall(true, true);
   });
-  autoUpdater.on('error', (err) => { if (updateBusy === 'manual') showUpdateError(err); updateBusy = false; });
+  autoUpdater.on('error', (err) => { logLine('업데이트', err); if (updateBusy === 'manual') showUpdateError(err); updateBusy = false; });
   setTimeout(() => checkForUpdates(false), 8000);
   setInterval(() => checkForUpdates(false), 6 * 60 * 60 * 1000);
 }
@@ -465,8 +500,10 @@ ipcMain.on('yt-visible', (_e, on) => setYoutube(on));
 ipcMain.on('yt-action', (_e, name, arg) => yt.action(name, arg));
 ipcMain.on('notify', (_e, title, body) => new Notification({ title, body }).show());
 ipcMain.on('quit', () => app.quit());
+ipcMain.on('open-log', () => openLog());
 
-app.whenReady().then(createWindows);
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') logLine('내부 프로세스', `${d.type} 종료: ${d.reason}`); });
+app.whenReady().then(() => { logLine('시작', '앱을 켰어요' + (process.argv.some(a => /hidden|startup/i.test(a)) ? ' (자동 실행)' : '')); createWindows(); });
 app.on('before-quit', () => {
   quitting = true;
   // 종료 전에 바탕화면에서 떼어내야 창이 깔끔하게 닫힌다

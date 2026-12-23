@@ -27,5 +27,6 @@ contextBridge.exposeInMainWorld('api', {
   backupAuto: (json, day) => ipcRenderer.send('backup-auto', json, day),
   backupFolder: () => ipcRenderer.send('backup-folder'),
   reloadAll: () => ipcRenderer.send('reload-all'),
+  openLog: () => ipcRenderer.send('open-log'),
   quit: () => ipcRenderer.send('quit')
 });
